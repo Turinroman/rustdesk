@@ -1,4 +1,4 @@
-name: Build BIQDesk Pro (Windows x64)
+name: Build BIQDesk Pro (Windows and macOS)
 
 on:
   workflow_dispatch:
@@ -8,19 +8,20 @@ on:
 env:
   SCITER_RUST_VERSION: "1.75"
   RUST_VERSION: "1.75"
+  MAC_RUST_VERSION: "1.81"
   LLVM_VERSION: "15.0.6"
   FLUTTER_VERSION: "3.24.5"
+  FLUTTER_MACOS_ARM_VERSION: "3.44.9"
   VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   UPLOAD_ARTIFACT: "true"
 
 jobs:
-  # Reuse RustDesk's proven flutter-rust-bridge codegen (produces "bridge-artifact")
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
 
-  build-windows:
-    name: BIQDesk Pro x86_64 (windows)
+  build-windows-x64:
+    name: BIQDesk Pro x86_64 (Windows)
     needs: [generate-bridge]
     runs-on: windows-2022
     env:
@@ -41,20 +42,9 @@ jobs:
         with:
           submodules: recursive
 
-      # ---- BIQDesk Pro branding: injected into the hbb_common submodule at build time ----
-      - name: Apply BIQDesk Pro branding (name, server, key)
+      - name: Apply BIQDesk Pro branding and click-confirmation default
         shell: bash
-        run: |
-          f=libs/hbb_common/src/config.rs
-          sed -i 's#RwLock::new("RustDesk".to_owned())#RwLock::new("BIQDesk Pro".to_owned())#' "$f"
-          sed -i 's#\["rs-ny.rustdesk.com"\]#["129.101.99.7"]#' "$f"
-          sed -i 's#OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=#iP2pdKgcs31Amxu8HQSFwnhXnvZ49cvUvx3klIQVIVw=#' "$f"
-          echo "----- branded config.rs lines -----"
-          grep -n 'APP_NAME: RwLock\|RENDEZVOUS_SERVERS:\|RS_PUB_KEY:' "$f"
-          # fail loudly if any substitution did not take
-          grep -q 'BIQDesk Pro' "$f" || { echo "APP_NAME not branded"; exit 1; }
-          grep -q '129.101.99.7' "$f" || { echo "server not branded"; exit 1; }
-          grep -q 'iP2pdKgcs31Amxu8HQSFwnhXnvZ49cvUvx3klIQVIVw=' "$f" || { echo "key not branded"; exit 1; }
+        run: python3 res/biqdesk_customize.py
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -68,7 +58,6 @@ jobs:
           version: ${{ env.LLVM_VERSION }}
 
       - name: Install flutter
-        id: flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
         with:
           channel: "stable"
@@ -125,14 +114,263 @@ jobs:
           fi
         shell: bash
 
-      - name: Build rustdesk
+      - name: Build BIQDesk Pro
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ env.build-args }}
           mv ./flutter/build/windows/${{ env.flutter-arch }}/runner/Release ./BIQDeskPro
 
-      - name: Upload BIQDesk Pro (unsigned portable build)
+      - name: Verify Windows x64 executable
+        shell: powershell
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD/BIQDeskPro/biqdesk.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x8664) { throw "Expected x64 executable, machine=0x$($machine.ToString('X4'))" }
+
+      - name: Upload BIQDesk Pro Windows x64 (unsigned portable build)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: BIQDeskPro-windows-x64
           path: ./BIQDeskPro
+          if-no-files-found: error
+
+  build-windows-x86:
+    name: BIQDesk Pro x86 (Windows, Sciter)
+    runs-on: windows-2022
+    env:
+      target: i686-pc-windows-msvc
+      vcpkg-triplet: x86-windows-static
+    steps:
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+
+      - name: Apply BIQDesk Pro branding and click-confirmation default
+        shell: bash
+        run: python3 res/biqdesk_customize.py
+
+      - name: Install 32-bit LLVM and Clang
+        uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Install 32-bit Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install nightly-2023-10-13-${{ env.target }} \
+            --target ${{ env.target }} --component rustfmt \
+            --profile minimal --no-self-update --force-non-host
+          rustup default nightly-2023-10-13-${{ env.target }} --force-non-host
+
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          prefix-key: windows-2022-sciter
+
+      - name: Setup vcpkg with Github Actions binary cache
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: false
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.vcpkg-triplet }}
+        run: |
+          if ! $VCPKG_ROOT/vcpkg \
+            install \
+            --triplet ${{ env.vcpkg-triplet }} \
+            --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
+              echo "$_1:"; echo "======"; cat "$_1"; echo "======"; echo ""
+            done
+            exit 1
+          fi
+        shell: bash
+
+      - name: Build BIQDesk Pro x86
+        shell: bash
+        run: |
+          python3 res/inline-sciter.py
+          sed -i 's/branch = "dyn"/branch = "dyn_x86"/g' ./Cargo.toml
+          cargo update -p sciter-rs --precise 674e07d3066ca9a92ced3816203ab6b652629d1e
+          cargo build --locked --features inline,vram,hwcodec --release --bins
+          mkdir -p ./BIQDeskPro
+          mv ./target/release/rustdesk.exe ./BIQDeskPro/biqdesk.exe
+          curl -LJ -o ./BIQDeskPro/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
+          curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
+          unzip usbmmidd_v2.zip
+          rm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat
+          mv ./usbmmidd_v2 ./BIQDeskPro
+
+      - name: Verify Windows x86 executable
+        shell: powershell
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD/BIQDeskPro/biqdesk.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x14c) { throw "Expected x86 executable, machine=0x$($machine.ToString('X4'))" }
+
+      - name: Upload BIQDesk Pro Windows x86 (unsigned Sciter build)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: BIQDeskPro-windows-x86
+          path: ./BIQDeskPro
+          if-no-files-found: error
+
+  build-macos:
+    name: BIQDesk Pro ${{ matrix.job.arch }} (macOS)
+    needs: [generate-bridge]
+    runs-on: ${{ matrix.job.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - target: x86_64-apple-darwin
+            os: macos-26-intel
+            extra-build-args: ""
+            arch: x86_64
+            vcpkg-triplet: x64-osx
+          - target: aarch64-apple-darwin
+            os: macos-26
+            extra-build-args: "--screencapturekit"
+            arch: aarch64
+            vcpkg-triplet: arm64-osx
+    steps:
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+
+      - name: Apply BIQDesk Pro branding and click-confirmation default
+        run: python3 res/biqdesk_customize.py --macos
+
+      - name: Install build runtime
+        run: |
+          brew install llvm create-dmg
+          if ! command -v pkg-config &>/dev/null; then
+            brew install pkg-config
+          fi
+
+      - name: Install NASM
+        run: |
+          wget https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip
+          unzip nasm-2.16.03-macosx.zip
+          sudo cp nasm-2.16.03/nasm /usr/local/bin/nasm
+          nasm --version
+
+      - name: Install flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: "stable"
+          flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_MACOS_ARM_VERSION || env.FLUTTER_VERSION }}
+
+      - name: Keep CocoaPods for Flutter 3.44 (arm64)
+        if: ${{ matrix.job.arch == 'aarch64' }}
+        run: flutter config --no-enable-swift-package-manager
+
+      - name: Patch flutter
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        run: |
+          cd $(dirname $(dirname $(which flutter)))
+          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Workaround for flutter issue
+        shell: bash
+        run: |
+          cd "$(dirname "$(which flutter)")"
+          sed -i -e 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' ../packages/flutter/lib/src/scheduler/binding.dart
+          grep -n '_setFramesEnabledState(false);' ../packages/flutter/lib/src/scheduler/binding.dart
+
+      - name: Patch BIQDesk Pro sources for Flutter 3.44 (arm64)
+        if: ${{ matrix.job.arch == 'aarch64' }}
+        shell: bash
+        run: |
+          brew install gnu-sed
+          export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+          bash .github/patches/apply_flutter_3.44_source_patches.sh
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.MAC_RUST_VERSION }}
+          targets: ${{ matrix.job.target }}
+          components: "rustfmt"
+
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          prefix-key: ${{ matrix.job.os }}
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ matrix.job.arch == 'aarch64' && 'bridge-artifact-flutter-3.44' || 'bridge-artifact' }}
+          path: ./
+
+      - name: Setup vcpkg with Github Actions binary cache
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: false
+
+      - name: Install vcpkg dependencies
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
+              echo "$_1:"; echo "======"; cat "$_1"; echo "======"; echo ""
+            done
+            exit 1
+          fi
+
+      - name: Build BIQDesk Pro
+        run: |
+          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
+            MIN_MACOS_VERSION="12.3"
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
+            sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
+            sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
+            echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
+          fi
+          ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
+
+      - name: Verify macOS executable architecture
+        run: |
+          APP=./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
+          test -x "$APP/Contents/MacOS/BIQDeskPro"
+          ARCH_INFO="$(lipo -info "$APP/Contents/MacOS/BIQDeskPro")"
+          echo "$ARCH_INFO"
+          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
+            [[ "$ARCH_INFO" == *"x86_64"* ]] || exit 1
+          else
+            [[ "$ARCH_INFO" == *"arm64"* ]] || exit 1
+          fi
+
+      - name: Create unsigned DMG
+        run: |
+          CREATE_DMG="$(command -v create-dmg)"
+          CREATE_DMG="$(readlink -f "$CREATE_DMG")"
+          sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+          create-dmg --icon "BIQDeskPro.app" 200 190 --hide-extension "BIQDeskPro.app" --window-size 800 400 --app-drop-link 600 185 BIQDeskPro-macos-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
+
+      - name: Upload BIQDesk Pro macOS (unsigned DMG)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: BIQDeskPro-macos-${{ matrix.job.arch }}
+          path: BIQDeskPro-macos-${{ matrix.job.arch }}.dmg
           if-no-files-found: error
