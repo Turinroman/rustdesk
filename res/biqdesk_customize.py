@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Apply BIQDesk Pro build-time defaults without changing the upstream submodule."""
+
+import argparse
+from pathlib import Path
+
+
+def replace_exact(path: Path, old: str, new: str, expected: int = 1) -> None:
+    text = path.read_text(encoding="utf-8")
+    actual = text.count(old)
+    if actual != expected:
+        raise RuntimeError(
+            f"{path}: expected {expected} occurrence(s) of {old!r}, found {actual}"
+        )
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def customize_common(root: Path) -> None:
+    config = root / "libs/hbb_common/src/config.rs"
+    replace_exact(
+        config,
+        'RwLock::new("RustDesk".to_owned())',
+        'RwLock::new("BIQDesk Pro".to_owned())',
+    )
+    replace_exact(
+        config,
+        '["rs-ny.rustdesk.com"]',
+        '["129.101.99.7"]',
+    )
+    replace_exact(
+        config,
+        "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=",
+        "iP2pdKgcs31Amxu8HQSFwnhXnvZ49cvUvx3klIQVIVw=",
+    )
+    replace_exact(
+        config,
+        "pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();",
+        """pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([
+        ("approve-mode".to_owned(), "click".to_owned()),
+    ]));""",
+    )
+
+
+def customize_macos(root: Path) -> None:
+    replace_exact(
+        root / "flutter/macos/Runner/Configs/AppInfo.xcconfig",
+        "PRODUCT_NAME = RustDesk",
+        "PRODUCT_NAME = BIQDeskPro",
+    )
+    replace_exact(
+        root / "flutter/macos/Runner.xcodeproj/project.pbxproj",
+        "RustDesk.app",
+        "BIQDeskPro.app",
+        expected=4,
+    )
+    replace_exact(
+        root
+        / "flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
+        "RustDesk.app",
+        "BIQDeskPro.app",
+        expected=4,
+    )
+    replace_exact(
+        root / "flutter/macos/Runner/Base.lproj/MainMenu.xib",
+        'customModule="RustDesk"',
+        'customModule="BIQDeskPro"',
+        expected=2,
+    )
+    replace_exact(
+        root / "build.py",
+        "Release/RustDesk.app/Contents/MacOS/",
+        "Release/BIQDeskPro.app/Contents/MacOS/",
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--macos", action="store_true")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    customize_common(root)
+    if args.macos:
+        customize_macos(root)
+    print("BIQDesk Pro defaults applied; click confirmation is the initial approve mode.")
+
+
+if __name__ == "__main__":
+    main()
