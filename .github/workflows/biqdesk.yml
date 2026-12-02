@@ -240,7 +240,7 @@ jobs:
             arch: x86_64
             vcpkg-triplet: x64-osx
           - target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-26-intel
             extra-build-args: "--screencapturekit"
             arch: aarch64
             vcpkg-triplet: arm64-osx
@@ -330,7 +330,7 @@ jobs:
 
       - name: Install vcpkg dependencies
         run: |
-          if ! $VCPKG_ROOT/vcpkg install --x-install-root="$VCPKG_ROOT/installed"; then
+          if ! $VCPKG_ROOT/vcpkg install --triplet ${{ matrix.job.vcpkg-triplet }} --x-install-root="$VCPKG_ROOT/installed"; then
             find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
               echo "$_1:"; echo "======"; cat "$_1"; echo "======"; echo ""
             done
@@ -345,6 +345,10 @@ jobs:
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
+            # The arm64 queue is unavailable: cross-compile on the known-working Intel runner.
+            sed -i -e "s/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} cargo build/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} cargo build --target aarch64-apple-darwin/" build.py
+            sed -i -e "s#target/release/#target/aarch64-apple-darwin/release/#g" build.py
+            sed -i -e "s/^    mac_arch = .*/    mac_arch = 'arm64'/" build.py
             echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
