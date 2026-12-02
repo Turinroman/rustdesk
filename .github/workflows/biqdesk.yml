@@ -348,6 +348,7 @@ jobs:
             # The arm64 queue is unavailable: cross-compile on the known-working Intel runner.
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} cargo build/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} cargo build --target aarch64-apple-darwin/" build.py
             sed -i -e "s#target/release/#target/aarch64-apple-darwin/release/#g" build.py
+            sed -i -e "s#\.\./\.\./target/release#../../target/aarch64-apple-darwin/release#g" flutter/macos/Runner.xcodeproj/project.pbxproj
             sed -i -e "s/^    mac_arch = .*/    mac_arch = 'arm64'/" build.py
             echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
           fi
