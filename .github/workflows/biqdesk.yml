@@ -354,26 +354,55 @@ jobs:
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
-      - name: Verify macOS executable architecture
+      - name: Sign macOS app after staging all components
         run: |
           APP=./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
-          test -x "$APP/Contents/MacOS/BIQDeskPro"
-          ARCH_INFO="$(lipo -info "$APP/Contents/MacOS/BIQDeskPro")"
-          echo "$ARCH_INFO"
-          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
-            [[ "$ARCH_INFO" == *"x86_64"* ]] || exit 1
-          else
-            [[ "$ARCH_INFO" == *"arm64"* ]] || exit 1
-          fi
+          bash ./.github/scripts/sign-macos-app.sh \
+            "$APP" \
+            - \
+            ./flutter/macos/Runner/Release.entitlements
 
-      - name: Create unsigned DMG
+      - name: Create test DMG with ad-hoc signed app
         run: |
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
           create-dmg --icon "BIQDeskPro.app" 200 190 --hide-extension "BIQDeskPro.app" --window-size 800 400 --app-drop-link 600 185 BIQDeskPro-macos-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
 
-      - name: Upload BIQDesk Pro macOS (unsigned DMG)
+      - name: Verify app extracted from final DMG
+        run: |
+          set -euo pipefail
+          DMG=BIQDeskPro-macos-${{ matrix.job.arch }}.dmg
+          MOUNT_DIR="$RUNNER_TEMP/biqdesk-dmg-mount"
+          EXTRACT_DIR="$RUNNER_TEMP/biqdesk-dmg-extracted"
+          mkdir -p "$MOUNT_DIR" "$EXTRACT_DIR"
+          cleanup() {
+            hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          hdiutil verify "$DMG"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" "$DMG"
+          ditto "$MOUNT_DIR/BIQDeskPro.app" "$EXTRACT_DIR/BIQDeskPro.app"
+          hdiutil detach "$MOUNT_DIR" -quiet
+          trap - EXIT
+
+          APP="$EXTRACT_DIR/BIQDeskPro.app"
+          EXPECTED_ARCH=${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86_64' }}
+          for BINARY in \
+            "$APP/Contents/MacOS/BIQDeskPro" \
+            "$APP/Contents/MacOS/service" \
+            "$APP/Contents/Frameworks/liblibrustdesk.dylib"; do
+            test -x "$BINARY"
+            ARCH_INFO="$(lipo -info "$BINARY")"
+            echo "$ARCH_INFO"
+            [[ "$ARCH_INFO" == *"architecture: $EXPECTED_ARCH" ]] || {
+              echo "Expected $EXPECTED_ARCH: $BINARY" >&2
+              exit 1
+            }
+          done
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Upload BIQDesk Pro macOS (ad-hoc signed test DMG)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: BIQDeskPro-macos-${{ matrix.job.arch }}
