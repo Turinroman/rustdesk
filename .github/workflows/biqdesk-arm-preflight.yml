@@ -1,0 +1,44 @@
+name: BIQDesk Pro Apple Silicon preflight
+on:
+  push:
+    branches: [biqdesk-macos-arm-preflight]
+    paths: [.github/workflows/biqdesk-arm-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    name: Native arm64 build dependencies
+    runs-on: macos-26
+    timeout-minutes: 18
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - name: Verify native environment
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = arm64
+          test "$(brew --prefix)" = /opt/homebrew
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          brew --version
+      - name: Install build runtime
+        run: |
+          set -euxo pipefail
+          brew install llvm create-dmg
+          if ! command -v pkg-config >/dev/null; then
+            brew install pkg-config
+          fi
+          "$(brew --prefix llvm)/bin/clang" --version
+          file -L "$(brew --prefix llvm)/bin/clang"
+          create-dmg --version
+          pkg-config --version
+      - name: Verify native arm64 toolchain with a smoke build
+        run: |
+          set -euxo pipefail
+          dir="$(mktemp -d)"
+          printf '%s\n' 'int main(void) { return 0; }' > "$dir/check.c"
+          "$(brew --prefix llvm)/bin/clang" -arch arm64 -isysroot "$(xcrun --sdk macosx --show-sdk-path)" "$dir/check.c" -o "$dir/check"
+          test "$(lipo -archs "$dir/check")" = arm64
+          "$dir/check"
