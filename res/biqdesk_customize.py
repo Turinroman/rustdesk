@@ -83,6 +83,7 @@ def main() -> None:
     for name in ("icon.png", "icon.ico"):
         (root / "flutter/assets" / name).write_bytes((root / "res" / name).read_bytes())
     if args.macos:
+        (root / "flutter/assets/tray-template.png").write_bytes((root / "res/mac-tray-dark-x2.png").read_bytes())
         customize_macos(root)
     print("TrackDesk defaults applied; click confirmation is the initial approve mode.")
 
