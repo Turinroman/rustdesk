@@ -6,9 +6,10 @@ app_path=$1
 identity=$2
 entitlements=$3
 
-sign_args=(--force --options runtime --sign "$identity")
+# Ad-hoc builds have no Team ID for hardened runtime library validation.
+sign_args=(--force --sign "$identity")
 if [[ "$identity" != "-" ]]; then
-  sign_args+=(--timestamp)
+  sign_args+=(--options runtime --timestamp)
 fi
 
 frameworks_path="$app_path/Contents/Frameworks"
@@ -29,6 +30,8 @@ if [[ -f "$service_path" ]]; then
   codesign "${sign_args[@]}" "$service_path"
 fi
 
+# File providers can restore FinderInfo while nested code is being signed.
+xattr -cr "$app_path"
 codesign "${sign_args[@]}" --generate-entitlement-der \
   --entitlements "$entitlements" "$app_path"
 codesign --verify --deep --strict --verbose=2 "$app_path"

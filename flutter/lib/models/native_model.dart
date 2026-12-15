@@ -142,7 +142,7 @@ class PlatformFFI {
         : isLinux
             ? _openLinuxCoreLib()
             : isWindows
-                ? DynamicLibrary.open('biqdesk_core.dll')
+                ? DynamicLibrary.open('trackdesk_core.dll')
                 :
                 // Use executable itself as the dynamic library for MacOS.
                 // Multiple dylib instances will cause some global instances to be invalid.

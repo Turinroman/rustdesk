@@ -1,9 +1,9 @@
-name: Build BIQDesk Pro (Windows and macOS)
+name: Build TrackDesk (Windows and macOS)
 
 on:
   workflow_dispatch:
   push:
-    branches: [master, biqdesk-pro]
+    branches: [master, biqdesk-pro, codex/trackdesk]
 
 env:
   SCITER_RUST_VERSION: "1.75"
@@ -21,7 +21,7 @@ jobs:
     uses: ./.github/workflows/bridge.yml
 
   build-windows-x64:
-    name: BIQDesk Pro x86_64 (Windows)
+    name: TrackDesk x86_64 (Windows)
     needs: [generate-bridge]
     runs-on: windows-2022
     env:
@@ -42,7 +42,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply BIQDesk Pro branding and click-confirmation default
+      - name: Apply TrackDesk branding and click-confirmation default
         shell: bash
         run: python3 res/biqdesk_customize.py
 
@@ -114,28 +114,28 @@ jobs:
           fi
         shell: bash
 
-      - name: Build BIQDesk Pro
+      - name: Build TrackDesk
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ env.build-args }}
-          mv ./flutter/build/windows/${{ env.flutter-arch }}/runner/Release ./BIQDeskPro
+          mv ./flutter/build/windows/${{ env.flutter-arch }}/runner/Release ./TrackDesk
 
       - name: Verify Windows x64 executable
         shell: powershell
         run: |
-          $bytes = [System.IO.File]::ReadAllBytes("$PWD/BIQDeskPro/biqdesk.exe")
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD/TrackDesk/TrackDesk.exe")
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
           if ($machine -ne 0x8664) { throw "Expected x64 executable, machine=0x$($machine.ToString('X4'))" }
 
-      - name: Upload BIQDesk Pro Windows x64 (unsigned portable build)
+      - name: Upload TrackDesk Windows x64 (unsigned portable build)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: BIQDeskPro-windows-x64
-          path: ./BIQDeskPro
+          name: TrackDesk-windows-x64
+          path: ./TrackDesk
           if-no-files-found: error
 
   build-windows-x86:
-    name: BIQDesk Pro x86 (Windows, Sciter)
+    name: TrackDesk x86 (Windows, Sciter)
     runs-on: windows-2022
     env:
       target: i686-pc-windows-msvc
@@ -153,7 +153,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply BIQDesk Pro branding and click-confirmation default
+      - name: Apply TrackDesk branding and click-confirmation default
         shell: bash
         run: python3 res/biqdesk_customize.py
 
@@ -196,38 +196,38 @@ jobs:
           fi
         shell: bash
 
-      - name: Build BIQDesk Pro x86
+      - name: Build TrackDesk x86
         shell: bash
         run: |
           python3 res/inline-sciter.py
           sed -i 's/branch = "dyn"/branch = "dyn_x86"/g' ./Cargo.toml
           cargo update -p sciter-rs --precise 674e07d3066ca9a92ced3816203ab6b652629d1e
           cargo build --locked --features inline,vram,hwcodec --release --bins
-          mkdir -p ./BIQDeskPro
-          mv ./target/release/rustdesk.exe ./BIQDeskPro/biqdesk.exe
-          curl -LJ -o ./BIQDeskPro/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
+          mkdir -p ./TrackDesk
+          mv ./target/release/rustdesk.exe ./TrackDesk/TrackDesk.exe
+          curl -LJ -o ./TrackDesk/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
           curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
           unzip usbmmidd_v2.zip
           rm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat
-          mv ./usbmmidd_v2 ./BIQDeskPro
+          mv ./usbmmidd_v2 ./TrackDesk
 
       - name: Verify Windows x86 executable
         shell: powershell
         run: |
-          $bytes = [System.IO.File]::ReadAllBytes("$PWD/BIQDeskPro/biqdesk.exe")
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD/TrackDesk/TrackDesk.exe")
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
           if ($machine -ne 0x14c) { throw "Expected x86 executable, machine=0x$($machine.ToString('X4'))" }
 
-      - name: Upload BIQDesk Pro Windows x86 (unsigned Sciter build)
+      - name: Upload TrackDesk Windows x86 (unsigned Sciter build)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: BIQDeskPro-windows-x86
-          path: ./BIQDeskPro
+          name: TrackDesk-windows-x86
+          path: ./TrackDesk
           if-no-files-found: error
 
   build-macos:
-    name: BIQDesk Pro ${{ matrix.job.arch }} (macOS)
+    name: TrackDesk ${{ matrix.job.arch }} (macOS)
     needs: [generate-bridge]
     runs-on: ${{ matrix.job.os }}
     strategy:
@@ -257,12 +257,20 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply BIQDesk Pro branding and click-confirmation default
+      - name: Apply TrackDesk branding and click-confirmation default
         run: python3 res/biqdesk_customize.py --macos
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          # Prefer the Xcode toolchain. Installing Homebrew LLVM from source
+          # also tries to link a conflicting Python on the Intel runner.
+          xcrun --find clang
+          CLANG_LIB="$(dirname "$(xcrun --find clang)")/../lib"
+          test -f "$CLANG_LIB/libclang.dylib"
+          echo "LIBCLANG_PATH=$CLANG_LIB" >> "$GITHUB_ENV"
+          if ! command -v create-dmg >/dev/null; then
+            brew install create-dmg
+          fi
           if ! command -v pkg-config &>/dev/null; then
             brew install pkg-config
           fi
@@ -297,7 +305,7 @@ jobs:
           sed -i -e 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' ../packages/flutter/lib/src/scheduler/binding.dart
           grep -n '_setFramesEnabledState(false);' ../packages/flutter/lib/src/scheduler/binding.dart
 
-      - name: Patch BIQDesk Pro sources for Flutter 3.44 (arm64)
+      - name: Patch TrackDesk sources for Flutter 3.44 (arm64)
         if: ${{ matrix.job.arch == 'aarch64' }}
         shell: bash
         run: |
@@ -337,7 +345,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build BIQDesk Pro
+      - name: Build TrackDesk
         run: |
           if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
             MIN_MACOS_VERSION="12.3"
@@ -354,28 +362,61 @@ jobs:
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
-      - name: Verify macOS executable architecture
+      - name: Sign macOS app after staging all components
         run: |
-          APP=./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
-          test -x "$APP/Contents/MacOS/BIQDeskPro"
-          ARCH_INFO="$(lipo -info "$APP/Contents/MacOS/BIQDeskPro")"
-          echo "$ARCH_INFO"
-          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
-            [[ "$ARCH_INFO" == *"x86_64"* ]] || exit 1
-          else
-            [[ "$ARCH_INFO" == *"arm64"* ]] || exit 1
-          fi
+          APP=./flutter/build/macos/Build/Products/Release/TrackDesk.app
+          bash ./.github/scripts/sign-macos-app.sh \
+            "$APP" \
+            - \
+            ./flutter/macos/Runner/Release.entitlements
 
-      - name: Create unsigned DMG
+      - name: Create test DMG with ad-hoc signed app
         run: |
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --icon "BIQDeskPro.app" 200 190 --hide-extension "BIQDeskPro.app" --window-size 800 400 --app-drop-link 600 185 BIQDeskPro-macos-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/BIQDeskPro.app
+          create-dmg --icon "TrackDesk.app" 200 190 --hide-extension "TrackDesk.app" --window-size 800 400 --app-drop-link 600 185 TrackDesk-macos-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/TrackDesk.app
 
-      - name: Upload BIQDesk Pro macOS (unsigned DMG)
+      - name: Verify app extracted from final DMG
+        run: |
+          set -euo pipefail
+          DMG=TrackDesk-macos-${{ matrix.job.arch }}.dmg
+          MOUNT_DIR="$RUNNER_TEMP/biqdesk-dmg-mount"
+          EXTRACT_DIR="$RUNNER_TEMP/biqdesk-dmg-extracted"
+          mkdir -p "$MOUNT_DIR" "$EXTRACT_DIR"
+          cleanup() {
+            hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          hdiutil verify "$DMG"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" "$DMG"
+          ditto "$MOUNT_DIR/TrackDesk.app" "$EXTRACT_DIR/TrackDesk.app"
+          hdiutil detach "$MOUNT_DIR" -quiet
+          trap - EXIT
+
+          APP="$EXTRACT_DIR/TrackDesk.app"
+          EXPECTED_ARCH=${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86_64' }}
+          for BINARY in \
+            "$APP/Contents/MacOS/TrackDesk" \
+            "$APP/Contents/MacOS/service" \
+            "$APP/Contents/Frameworks/liblibrustdesk.dylib"; do
+            test -x "$BINARY"
+            ARCH_INFO="$(lipo -info "$BINARY")"
+            echo "$ARCH_INFO"
+            [[ "$ARCH_INFO" == *"architecture: $EXPECTED_ARCH" ]] || {
+              echo "Expected $EXPECTED_ARCH: $BINARY" >&2
+              exit 1
+            }
+          done
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          if [[ "$(uname -m)" == "$EXPECTED_ARCH" ]]; then
+            VERSION=$("$APP/Contents/MacOS/TrackDesk" --version)
+            test "$VERSION" = "$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+          fi
+
+      - name: Upload TrackDesk macOS (ad-hoc signed test DMG)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: BIQDeskPro-macos-${{ matrix.job.arch }}
-          path: BIQDeskPro-macos-${{ matrix.job.arch }}.dmg
+          name: TrackDesk-macos-${{ matrix.job.arch }}
+          path: TrackDesk-macos-${{ matrix.job.arch }}.dmg
           if-no-files-found: error

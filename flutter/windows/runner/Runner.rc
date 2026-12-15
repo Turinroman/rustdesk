@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Бизнес IQ" "\0"
-            VALUE "FileDescription", "BIQDesk Pro" "\0"
+            VALUE "FileDescription", "TrackDesk" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "rustdesk" "\0"
+            VALUE "InternalName", "TrackDesk" "\0"
             VALUE "LegalCopyright", "© 2026 Бизнес IQ" "\0"
-            VALUE "OriginalFilename", "rustdesk.exe" "\0"
-            VALUE "ProductName", "BIQDesk Pro" "\0"
+            VALUE "OriginalFilename", "TrackDesk.exe" "\0"
+            VALUE "ProductName", "TrackDesk" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

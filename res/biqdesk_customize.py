@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply BIQDesk Pro build-time defaults without changing the upstream submodule."""
+"""Apply TrackDesk build-time defaults without changing the upstream submodule."""
 
 import argparse
 from pathlib import Path
@@ -20,7 +20,7 @@ def customize_common(root: Path) -> None:
     replace_exact(
         config,
         'RwLock::new("RustDesk".to_owned())',
-        'RwLock::new("BIQDesk Pro".to_owned())',
+        'RwLock::new("TrackDesk".to_owned())',
     )
     replace_exact(
         config,
@@ -45,31 +45,31 @@ def customize_macos(root: Path) -> None:
     replace_exact(
         root / "flutter/macos/Runner/Configs/AppInfo.xcconfig",
         "PRODUCT_NAME = RustDesk",
-        "PRODUCT_NAME = BIQDeskPro",
+        "PRODUCT_NAME = TrackDesk",
     )
     replace_exact(
         root / "flutter/macos/Runner.xcodeproj/project.pbxproj",
         "RustDesk.app",
-        "BIQDeskPro.app",
+        "TrackDesk.app",
         expected=4,
     )
     replace_exact(
         root
         / "flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
         "RustDesk.app",
-        "BIQDeskPro.app",
+        "TrackDesk.app",
         expected=4,
     )
     replace_exact(
         root / "flutter/macos/Runner/Base.lproj/MainMenu.xib",
         'customModule="RustDesk"',
-        'customModule="BIQDeskPro"',
+        'customModule="TrackDesk"',
         expected=2,
     )
     replace_exact(
         root / "build.py",
         "Release/RustDesk.app/Contents/MacOS/",
-        "Release/BIQDeskPro.app/Contents/MacOS/",
+        "Release/TrackDesk.app/Contents/MacOS/",
     )
 
 
@@ -82,7 +82,7 @@ def main() -> None:
     customize_common(root)
     if args.macos:
         customize_macos(root)
-    print("BIQDesk Pro defaults applied; click confirmation is the initial approve mode.")
+    print("TrackDesk defaults applied; click confirmation is the initial approve mode.")
 
 
 if __name__ == "__main__":
