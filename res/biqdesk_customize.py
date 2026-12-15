@@ -80,6 +80,8 @@ def main() -> None:
     args = parser.parse_args()
     root = args.root.resolve()
     customize_common(root)
+    for name in ("icon.png", "icon.ico"):
+        (root / "flutter/assets" / name).write_bytes((root / "res" / name).read_bytes())
     if args.macos:
         customize_macos(root)
     print("TrackDesk defaults applied; click confirmation is the initial approve mode.")

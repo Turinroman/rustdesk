@@ -3,7 +3,7 @@ name: Build TrackDesk (Windows and macOS)
 on:
   workflow_dispatch:
   push:
-    branches: [master, biqdesk-pro, codex/trackdesk]
+    branches: [master, biqdesk-pro]
 
 env:
   SCITER_RUST_VERSION: "1.75"
