@@ -57,12 +57,16 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Install flutter
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
-        with:
-          channel: "stable"
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          architecture: x64
+      - name: Install verified Flutter SDK with Windows tar
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP/flutter.zip"
+          curl.exe -fL --retry 4 "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_${env:FLUTTER_VERSION}-stable.zip" -o $zip
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne 'b8a7485acd3c6fb23a76b7ac09f89e8d93d62fbff7147c6f5f8c5686d949eeac') { throw 'Flutter SDK download or SHA-256 verification failed' }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$env:RUNNER_TEMP/flutter/bin/flutter.bat")) { throw 'Flutter SDK extraction failed' }
+          "FLUTTER_ROOT=$env:RUNNER_TEMP\flutter" >> $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
 
       - name: Replace engine with rustdesk custom flutter engine
         run: |
@@ -70,7 +74,7 @@ jobs:
           flutter precache --windows
           Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          mv -Force windows-x64-release/*  "$env:FLUTTER_ROOT/bin/cache/artifacts/engine/windows-x64-release/"
 
       - name: Patch flutter
         shell: bash
@@ -126,6 +130,11 @@ jobs:
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
           if ($machine -ne 0x8664) { throw "Expected x64 executable, machine=0x$($machine.ToString('X4'))" }
+
+          if (!(Test-Path "./TrackDesk/trackdesk_core.dll")) { throw "Required runtime DLL missing" }
+          $app = Start-Process -FilePath "$PWD/TrackDesk/TrackDesk.exe" -ArgumentList '--version' -PassThru
+          if (!$app.WaitForExit(30000)) { $app.Kill(); throw "TrackDesk --version timed out" }
+          if ($app.ExitCode -ne 0) { throw "TrackDesk --version failed ($($app.ExitCode))" }
 
       - name: Upload TrackDesk Windows x64 (unsigned portable build)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -205,9 +214,9 @@ jobs:
           cargo build --locked --features inline,vram,hwcodec --release --bins
           mkdir -p ./TrackDesk
           mv ./target/release/rustdesk.exe ./TrackDesk/TrackDesk.exe
-          curl -LJ -o ./TrackDesk/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
-          curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
-          unzip usbmmidd_v2.zip
+          curl -fL --retry 4 -o ./TrackDesk/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll
+          curl -fL --retry 4 -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
+          python3 -m zipfile -e usbmmidd_v2.zip .
           rm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat
           mv ./usbmmidd_v2 ./TrackDesk
 
@@ -219,6 +228,11 @@ jobs:
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
           if ($machine -ne 0x14c) { throw "Expected x86 executable, machine=0x$($machine.ToString('X4'))" }
 
+          if (!(Test-Path "./TrackDesk/sciter.dll")) { throw "Required runtime DLL missing" }
+          $app = Start-Process -FilePath "$PWD/TrackDesk/TrackDesk.exe" -ArgumentList '--version' -PassThru
+          if (!$app.WaitForExit(30000)) { $app.Kill(); throw "TrackDesk --version timed out" }
+          if ($app.ExitCode -ne 0) { throw "TrackDesk --version failed ($($app.ExitCode))" }
+
       - name: Upload TrackDesk Windows x86 (unsigned Sciter build)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -227,6 +241,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[windows-only]')
     name: TrackDesk ${{ matrix.job.arch }} (macOS)
     needs: [generate-bridge]
     runs-on: ${{ matrix.job.os }}
