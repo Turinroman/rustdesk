@@ -42,6 +42,23 @@ def customize_common(root: Path) -> None:
 
 
 def customize_macos(root: Path) -> None:
+    bundle_id = "ru.b-iq.trackdesk"
+    replace_exact(
+        root / "flutter/macos/Runner.xcodeproj/project.pbxproj",
+        "PRODUCT_BUNDLE_IDENTIFIER = com.carriez.rustdesk;",
+        f"PRODUCT_BUNDLE_IDENTIFIER = {bundle_id};",
+        expected=3,
+    )
+    replace_exact(
+        root / "flutter/macos/Runner/Configs/AppInfo.xcconfig",
+        "PRODUCT_BUNDLE_IDENTIFIER = com.carriez.flutterHbb",
+        f"PRODUCT_BUNDLE_IDENTIFIER = {bundle_id}",
+    )
+    replace_exact(
+        root / "flutter/macos/Runner/Info.plist",
+        "<string>com.carriez.trackdesk</string>",
+        f"<string>{bundle_id}</string>",
+    )
     replace_exact(
         root / "flutter/macos/Runner/Configs/AppInfo.xcconfig",
         "PRODUCT_NAME = RustDesk",
