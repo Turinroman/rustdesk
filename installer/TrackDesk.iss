@@ -18,7 +18,7 @@ MinVersion=10.0.14393
 CreateAppDir=no
 Uninstallable=no
 DisableProgramGroupPage=yes
-DisableWelcomePage=yes
+DisableWelcomePage=no
 DisableReadyPage=yes
 DisableFinishedPage=yes
 CloseApplications=no
@@ -30,6 +30,11 @@ SolidCompression=no
 SetupLogging=no
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[Messages]
+WelcomeLabel1=Установка TrackDesk
+WelcomeLabel2=TrackDesk позволяет подключаться к компьютеру для удалённой помощи. Подтверждайте подключения только от тех, кому доверяете.%n%nМастер автоматически выберет версию для вашей Windows. На следующем экране можно выбрать папку, настроить ярлыки и подтвердить установку.%n%nНажмите «Далее», чтобы продолжить.
+ButtonInstall=&Далее >
 
 [Files]
 Source: "payload\x64\*"; DestDir: "{tmp}\TrackDesk"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: UseX64

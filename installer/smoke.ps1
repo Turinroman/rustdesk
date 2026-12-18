@@ -7,7 +7,30 @@ $log = Join-Path $env:RUNNER_TEMP "setup-$Arch.log"
 $process = Start-Process $installer -ArgumentList "/LOG=`"$log`"" -PassThru
 $child = $null
 try {
-    for ($i=0; $i -lt 100; $i++) {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $ui = [System.Windows.Automation.AutomationElement]
+    $scope = [System.Windows.Automation.TreeScope]
+    $all = [System.Windows.Automation.Condition]::TrueCondition
+    $clicked = $false
+    for ($i=0; $i -lt 45; $i++) {
+        Start-Sleep -Milliseconds 500
+        $windows = $ui::RootElement.FindAll($scope::Children, $all)
+        foreach ($w in $windows) {
+            if ($w.Current.Name -notlike '*TrackDesk*' -or $w.Current.ClassName -ne 'TWizardForm') { continue }
+            Write-Host "Welcome: $($w.Current.Name)"
+            foreach ($b in $w.FindAll($scope::Descendants, $all)) {
+                if ($b.Current.Name -notmatch 'Далее|Next' -or !$b.Current.IsEnabled -or $b.Current.IsOffscreen) { continue }
+                $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                $clicked = $true
+                break
+            }
+            if ($clicked) { break }
+        }
+        if ($clicked) { break }
+    }
+    if (!$clicked) { throw 'TrackDesk welcome page not found' }
+    for ($i=0; $i -lt 60; $i++) {
         Start-Sleep -Milliseconds 500
         if ($process.HasExited) { throw "Setup exited before opening wizard: $($process.ExitCode)" }
         $candidate = Get-CimInstance Win32_Process -Filter "Name='TrackDesk.exe'" |
