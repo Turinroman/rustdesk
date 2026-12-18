@@ -12,6 +12,14 @@ try {
     $ui = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]
     $all = [System.Windows.Automation.Condition]::TrueCondition
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WizardButton {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+}
+'@
     $clicked = $false
     for ($i=0; $i -lt 45; $i++) {
         Start-Sleep -Milliseconds 500
@@ -22,9 +30,9 @@ try {
             foreach ($b in $w.FindAll($scope::Descendants, $all)) {
                 if ($b.Current.Name -notmatch '^&?(Далее|Next)' -or !$b.Current.IsEnabled -or $b.Current.IsOffscreen) { continue }
                 Write-Host "Continue button: $($b.Current.ClassName) $($b.Current.Name)"
-                $invoke = $null
-                if (!$b.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) { continue }
-                $invoke.Invoke()
+                $handle = [IntPtr]$b.Current.NativeWindowHandle
+                if (!$handle -or $b.Current.ClassName -ne 'TNewButton') { continue }
+                if (![WizardButton]::PostMessage($handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Click failed' }
                 $clicked = $true
                 break
             }
