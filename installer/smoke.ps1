@@ -20,8 +20,11 @@ try {
             if ($w.Current.Name -notlike '*TrackDesk*' -or $w.Current.ClassName -ne 'TWizardForm') { continue }
             Write-Host "Welcome: $($w.Current.Name)"
             foreach ($b in $w.FindAll($scope::Descendants, $all)) {
-                if ($b.Current.Name -notmatch 'Далее|Next' -or !$b.Current.IsEnabled -or $b.Current.IsOffscreen) { continue }
-                $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                if ($b.Current.Name -notmatch '^&?(Далее|Next)' -or !$b.Current.IsEnabled -or $b.Current.IsOffscreen) { continue }
+                Write-Host "Continue button: $($b.Current.ClassName) $($b.Current.Name)"
+                $invoke = $null
+                if (!$b.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) { continue }
+                $invoke.Invoke()
                 $clicked = $true
                 break
             }
