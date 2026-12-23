@@ -1068,7 +1068,8 @@ class _ViewStyleUpdaterState extends State<_ViewStyleUpdater> {
             SchedulerBinding.instance.addPostFrameCallback((_) {
               _callbackScheduled = false;
               final currentSize = _lastSize;
-              if (mounted && currentSize != null) {
+              if (mounted && currentSize != null && !currentSize.isEmpty) {
+                if (isWindows) widget.canvasModel.desktopViewport = currentSize;
                 widget.canvasModel.updateViewStyle();
                 widget.inputModel.updateImageWidgetSize(currentSize);
               }

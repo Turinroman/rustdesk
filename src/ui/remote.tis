@@ -52,6 +52,7 @@ function adaptDisplay() {
     var h = display_height;
     if (!w || !h) return;
     var style = handler.get_view_style();
+    if (!style || style == "adaptive" || style == "custom") style = "shrink";
     display_scale = 1.;
     cursor_scale = 1.;
     var (sx, sy, sw, sh) = view.screenBox(view.windowState == View.WINDOW_FULL_SCREEN ? #frame : #workarea, #rectw);

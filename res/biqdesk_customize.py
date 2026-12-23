@@ -19,6 +19,11 @@ def customize_common(root: Path) -> None:
     config = root / "libs/hbb_common/src/config.rs"
     replace_exact(
         config,
+        'keys::OPTION_VIEW_STYLE => self.get_string(key, "original", vec!["adaptive"])',
+        'keys::OPTION_VIEW_STYLE => self.get_string(key, "adaptive", vec!["original"])',
+    )
+    replace_exact(
+        config,
         'RwLock::new("RustDesk".to_owned())',
         'RwLock::new("TrackDesk".to_owned())',
     )

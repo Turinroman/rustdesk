@@ -22,6 +22,7 @@ import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
 import './popup_menu.dart';
+import './trackdesk_toolbar_items.dart';
 import './kb_layout_type_chooser.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
@@ -712,9 +713,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         alignment: _alignmentForEdge(edge, _fraction.value),
         child: KeyedSubtree(
           key: _toolbarKey,
-          child: collapse.isFalse
-              ? _buildToolbar(context, edge, isHorizontal)
-              : _buildDraggableCollapse(context, edge, isHorizontal),
+          child: TrackDeskHints(
+            child: collapse.isFalse
+                ? _buildToolbar(context, edge, isHorizontal)
+                : _buildDraggableCollapse(context, edge, isHorizontal),
+          ),
         ),
       );
 
@@ -858,9 +861,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     // (perpendicular to the dock edge, so the handle hangs off the interior face).
     final innerAxis = isHorizontal ? Axis.horizontal : Axis.vertical;
     final outerAxis = isHorizontal ? Axis.vertical : Axis.horizontal;
-    final spacer = isHorizontal
-        ? SizedBox(width: _ToolbarTheme.buttonHMargin * 2)
-        : SizedBox(height: _ToolbarTheme.buttonHMargin * 2);
     final toolbarMaterial = Material(
       elevation: _ToolbarTheme.elevation,
       shadowColor: MyTheme.color(context).shadow,
@@ -870,22 +870,12 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
           .style
           ?.backgroundColor
           ?.resolve(MaterialState.values.toSet()),
-      child: SingleChildScrollView(
-        scrollDirection: innerAxis,
-        child: Theme(
-          data: themeData(),
-          child: _ToolbarTheme.borderWrapper(
-              context,
-              Flex(
-                direction: innerAxis,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  spacer,
-                  ...toolbarItems,
-                  spacer,
-                ],
-              ),
-              toolbarBorderRadius),
+      child: Theme(
+        data: themeData(),
+        child: _ToolbarTheme.borderWrapper(
+          context,
+          TrackDeskToolbarItems(axis: innerAxis, items: toolbarItems),
+          toolbarBorderRadius,
         ),
       ),
     );
@@ -893,9 +883,10 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     // The handle hangs off the interior face of the toolbar (away from the
     // docked edge), centered along that face by the Flex's default cross-axis
     // alignment, so the icons themselves sit flush against the docked edge.
+    final panel = Flexible(child: toolbarMaterial);
     final children = (edge == _ToolbarEdge.top || edge == _ToolbarEdge.left)
-        ? [toolbarMaterial, handle]
-        : [handle, toolbarMaterial];
+        ? [panel, handle]
+        : [handle, panel];
     return Flex(
       direction: outerAxis,
       mainAxisSize: MainAxisSize.min,
@@ -941,7 +932,7 @@ class _PinMenu extends StatelessWidget {
     return Obx(
       () => _IconMenuButton(
         assetName: state.pin ? "assets/pinned.svg" : "assets/unpinned.svg",
-        tooltip: state.pin ? 'Unpin Toolbar' : 'Pin Toolbar',
+        tooltip: state.pin ? 'Allow the toolbar to hide automatically' : 'Keep the toolbar visible',
         onPressed: state.switchPin,
         color:
             state.pin ? _ToolbarTheme.blueColor : _ToolbarTheme.inactiveColor,
@@ -1310,7 +1301,7 @@ class _ControlMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _IconSubmenuButton(
-        tooltip: 'Control Actions',
+        tooltip: 'Open remote controls',
         svg: "assets/actions.svg",
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
@@ -1813,7 +1804,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     }
 
     return _IconSubmenuButton(
-      tooltip: 'Display Settings',
+      tooltip: 'Adjust zoom, resolution and image quality',
       svg: "assets/display.svg",
       ffi: widget.ffi,
       color: _ToolbarTheme.blueColor,
@@ -1852,7 +1843,14 @@ class _DisplayMenuState extends State<_DisplayMenu> {
                       setState(() {});
                     }
                   },
-                  child: child,
+                  child: Tooltip(
+                    message: translate(isCustom
+                        ? 'Set the zoom percentage manually'
+                        : e.value == kRemoteViewStyleAdaptive
+                            ? 'Fit the entire remote screen in the window'
+                            : 'Show at actual size, with scrolling if needed'),
+                    child: child,
+                  ),
                   ffi: ffi,
                   // When entering custom, keep submenu open to show the slider controls
                   closeOnActivate: !keepOpenForThisItem);
@@ -2574,7 +2572,7 @@ class _KeyboardMenu extends StatelessWidget {
     }
 
     return _IconSubmenuButton(
-        tooltip: 'Keyboard Settings',
+        tooltip: 'Choose how keystrokes are sent',
         svg: "assets/keyboard_mouse.svg",
         ffi: ffi,
         color: _ToolbarTheme.blueColor,
@@ -2840,7 +2838,7 @@ class _ChatMenuState extends State<_ChatMenu> {
       return buildTextChatButton();
     } else {
       return _IconSubmenuButton(
-          tooltip: 'Chat',
+          tooltip: 'Open session chat',
           key: chatButtonKey,
           svg: 'assets/chat.svg',
           ffi: widget.ffi,
@@ -2853,7 +2851,7 @@ class _ChatMenuState extends State<_ChatMenu> {
   buildTextChatButton() {
     return _IconMenuButton(
       assetName: 'assets/message_24dp_5F6368.svg',
-      tooltip: 'Text chat',
+      tooltip: 'Open session chat',
       key: chatButtonKey,
       onPressed: _textChatOnPressed,
       color: _ToolbarTheme.blueColor,
@@ -3009,7 +3007,7 @@ class _CloseMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return _IconMenuButton(
       assetName: 'assets/close.svg',
-      tooltip: 'Close',
+      tooltip: 'Disconnect this session',
       onPressed: () async {
         if (await showConnEndAuditDialogCloseCanceled(ffi: ffi)) {
           return;
@@ -3076,9 +3074,7 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
                 hover = value;
               }),
           onPressed: widget.onPressed,
-          child: Tooltip(
-            message: translate(widget.tooltip),
-            child: Material(
+          child: Material(
                 type: MaterialType.transparency,
                 child: Ink(
                     decoration: BoxDecoration(
@@ -3087,7 +3083,7 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
                       color: hover ? widget.hoverColor : widget.color,
                     ),
                     child: icon)),
-          )),
+          ),
     ).marginSymmetric(
         horizontal: widget.hMargin ?? _ToolbarTheme.buttonHMargin,
         vertical: widget.vMargin ?? _ToolbarTheme.buttonVMargin);
@@ -3159,9 +3155,7 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
             onHover: (value) => setState(() {
                   hover = value;
                 }),
-            child: Tooltip(
-                message: translate(widget.tooltip),
-                child: Material(
+            child: Material(
                     type: MaterialType.transparency,
                     child: Ink(
                         decoration: BoxDecoration(
@@ -3169,15 +3163,18 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
                               BorderRadius.circular(_ToolbarTheme.iconRadius),
                           color: hover ? widget.hoverColor : widget.color,
                         ),
-                        child: icon))),
+                        child: icon)),
             menuChildren: widget
                 .menuChildrenGetter(this)
                 .map((e) => _buildPointerTrackWidget(e, widget.ffi))
                 .toList()));
     return MenuBar(children: [
-      button.marginSymmetric(
-          horizontal: _ToolbarTheme.buttonHMargin,
-          vertical: _ToolbarTheme.buttonVMargin)
+      Tooltip(
+        message: translate(widget.tooltip),
+        child: button.marginSymmetric(
+            horizontal: _ToolbarTheme.buttonHMargin,
+            vertical: _ToolbarTheme.buttonVMargin),
+      )
     ]);
   }
 }
@@ -3585,7 +3582,10 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
       direction: axis,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildDraggable(context),
+        Tooltip(
+          message: translate('Drag to move the toolbar'),
+          child: _buildDraggable(context),
+        ),
         Obx(() => collapse.isTrue
             ? _MinimizedMonitorSwitchButton(id: widget.id, ffi: widget.ffi)
             : const Offstage()),

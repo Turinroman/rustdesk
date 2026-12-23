@@ -3051,7 +3051,20 @@ impl LoginConfigHandler {
     /// Load [`PeerConfig`].
     pub fn load_config(&self) -> PeerConfig {
         debug_assert!(self.id.len() > 0);
-        PeerConfig::load(&self.id)
+        let mut peer = PeerConfig::load(&self.id);
+        // Old clients persisted the original size even without a user choice.
+        #[cfg(windows)]
+        if !peer.options.contains_key("trackdesk-view-choice") {
+            #[cfg(feature = "flutter")]
+            {
+                peer.view_style = hbb_common::config::UserDefaultConfig::load().get("view_style");
+            }
+            #[cfg(not(feature = "flutter"))]
+            {
+                peer.view_style = "shrink".to_owned();
+            }
+        }
+        peer
     }
 
     /// Save a [`PeerConfig`] into the handler.
@@ -3088,6 +3101,8 @@ impl LoginConfigHandler {
     /// * `value` - The view style to be saved.
     pub fn save_view_style(&mut self, value: String) {
         let mut config = self.load_config();
+        #[cfg(windows)]
+        config.options.insert("trackdesk-view-choice".into(), "1".into());
         config.view_style = value;
         self.save_config(config);
     }

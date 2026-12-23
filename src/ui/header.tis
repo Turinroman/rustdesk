@@ -130,7 +130,7 @@ class Header: Reactor.Component {
             return <div .ellipsis style="size:*;text-align:center;margin:* 0;">{title}</div>;
         }
         var screens = pi.displays.map(function(d, i) {
-            return <div #screen class={pi.current_display == i ? "current" : ""}>
+            return <div #screen title={translate("Switch display") + " " + (i+1)} class={pi.current_display == i ? "current" : ""}>
                 {i+1}
             </div>;
         });
@@ -140,18 +140,18 @@ class Header: Reactor.Component {
         self.timer(1ms, updatePrivacyMode);
         self.timer(1ms, toggleMenuState);
         return <div style={style}>
-            {is_osx || is_xfce ? "" : <span #fullscreen>{svg_fullscreen}</span>}
+            {is_osx || is_xfce ? "" : <span #fullscreen title={translate("Toggle fullscreen")}>{svg_fullscreen}</span>}
             <div #screens>
                 <span #secure title={title_conn}>{icon_conn}</span>
-                <div .remote-id>{get_id()}</div>
+                <div .remote-id title={title}>{get_id()}</div>
                 <div style="flow:horizontal;border-spacing: 0.5em;">{screens}</div>
                 {this.renderGlobalScreens()}
             </div>
-            <span #chat>{svg_chat}</span>
-            <span #action>{svg_action}</span>
-            <span #display>{svg_display}</span>
-            <span #keyboard>{svg_keyboard}</span>
-            {recording_enabled && show_recording_button ? <span #recording>{recording ? svg_recording_on : svg_recording_off}</span> : ""}
+            <span #chat title={translate("Open session chat")}>{svg_chat}</span>
+            <span #action title={translate("Open remote controls")}>{svg_action}</span>
+            <span #display title={translate("Adjust zoom, resolution and image quality")}>{svg_display}</span>
+            <span #keyboard title={translate("Choose how keystrokes are sent")}>{svg_keyboard}</span>
+            {recording_enabled && show_recording_button ? <span #recording title={translate(recording ? "Stop session recording" : "Start session recording")}>{recording ? svg_recording_on : svg_recording_off}</span> : ""}
             {this.renderKeyboardPop()}
             {this.renderDisplayPop()}
             {this.renderActionPop()}
@@ -271,7 +271,7 @@ class Header: Reactor.Component {
             if (is_osx) {
               style += "line-height:" + fs + "px;";
             }
-            return <div style={style} class={pi.current_display == i ? "current" : ""}>{i+1}</div>;
+            return <div style={style} title={translate("Switch display") + " " + (i+1)} class={pi.current_display == i ? "current" : ""}>{i+1}</div>;
         });
 
         var style = "width:" + (w * scale) + "px; height:" + (h * scale) + "px;";
@@ -476,7 +476,7 @@ function toggleMenuState() {
     if (!q) q = "balanced";
     values.push(q);
     var s = handler.get_view_style();
-    if (!s) s = "original";
+    if (!s || s == "adaptive") s = "shrink";
     values.push(s);
     var k = handler.get_keyboard_mode();
     values.push(k);
@@ -650,9 +650,15 @@ function updateWindowToolbarPosition() {
     if (is_osx) return;
     self.timer(1ms, function() {
         var el = $(div.window-toolbar);
-        var w1 = el.box(#width, #border);
         var w2 = $(header).box(#width, #border);
-        var x = (w2 - w1) / 2 / scaleFactor;
+        el.attributes.toggleClass("compact", w2 / scaleFactor < 740);
+        var w1 = el.box(#width, #border);
+        var available = w2 / scaleFactor;
+        var width = w1 / scaleFactor;
+        // Leave the system icon and the three window buttons clickable.
+        var x = (available - width) / 2;
+        if (x + width > available - 130) x = available - 130 - width;
+        if (x < 32) x = 32;
         el.style.set {
             left: x + "px",
             display: "block",

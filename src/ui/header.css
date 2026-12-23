@@ -43,7 +43,7 @@ header .remote-id {
   width: 80px;
   @ELLIPSIS;
   padding-left: 30px;
-  padding-right: 4em;
+  padding-right: 0.5em;
   margin: * 0;
 }
 
@@ -95,3 +95,7 @@ button:disabled {
   opacity: 0.3;
 }
 
+header .window-toolbar.compact .remote-id { display: none; }
+header .window-toolbar.compact #screens { padding-left: 14px; padding-right: 4px; border-spacing: 2px; }
+header .window-toolbar.compact span { padding: 4px; margin: * 2px; }
+header .window-toolbar.compact #global-screens { display: none; }

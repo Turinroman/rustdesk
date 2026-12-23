@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
+import 'package:flutter_hbb/models/trackdesk_fit.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
 import 'package:flutter_hbb/models/file_model.dart';
@@ -2167,14 +2168,7 @@ class ViewStyle {
   double get scale {
     double s = 1.0;
     if (style == kRemoteViewStyleAdaptive) {
-      if (width != 0 &&
-          height != 0 &&
-          displayWidth != 0 &&
-          displayHeight != 0) {
-        final s1 = width / displayWidth;
-        final s2 = height / displayHeight;
-        s = s1 < s2 ? s1 : s2;
-      }
+      s = fitRemoteScreen(width, height, displayWidth, displayHeight);
     } else if (style == kRemoteViewStyleCustom) {
       // Custom scale is session-scoped and applied in CanvasModel.updateViewStyle()
     }
@@ -2380,7 +2374,9 @@ class CanvasModel with ChangeNotifier {
     return max(bottom - MediaQueryData.fromView(ui.window).padding.top, 0);
   }
 
-  updateSize() => _size = getSize();
+  Size? desktopViewport;
+
+  updateSize() => _size = isWindows ? (desktopViewport ?? getSize()) : getSize();
 
   updateViewStyle({refreshMousePos = true, notify = true}) async {
     final style = await bind.sessionGetViewStyle(sessionId: sessionId);
@@ -2435,7 +2431,8 @@ class CanvasModel with ChangeNotifier {
       }
     }
     _resetCanvasOffset(displayWidth, displayHeight);
-    final overflow = _x < 0 || y < 0;
+    // Sub-pixel rounding at fractional Windows DPI must not enable panning.
+    final overflow = _x < -0.001 || y < -0.001;
     if (_imageOverflow.value != overflow) {
       _imageOverflow.value = overflow;
     }

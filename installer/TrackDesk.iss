@@ -2,14 +2,14 @@
 [Setup]
 AppId={{36A3992C-E8C6-41A5-AB88-9FE73A9D98A3}
 AppName=TrackDesk
-AppVersion=1.5.3
+AppVersion=1.5.4
 AppPublisher=Бизнес IQ
 AppPublisherURL=https://kassa.b-iq.ru
 VersionInfoCompany=Бизнес IQ
 VersionInfoDescription=Установка TrackDesk для Windows
 VersionInfoProductName=TrackDesk
-VersionInfoVersion=1.5.3.0
-VersionInfoProductVersion=1.5.3.0
+VersionInfoVersion=1.5.4.0
+VersionInfoProductVersion=1.5.4.0
 OutputDir=out
 OutputBaseFilename=TrackDesk-setup
 SetupIconFile=..\res\icon.ico
