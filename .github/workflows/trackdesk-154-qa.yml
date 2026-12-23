@@ -1,0 +1,37 @@
+name: TrackDesk Windows 1.5.4 installation QA
+on:
+  push:
+    branches: [codex/trackdesk-154-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installation:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [clean, upgrade]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Fetch pinned installer and application archives
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          function FetchPackage($id, $hash, $folder) {
+            Invoke-WebRequest "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip" -Headers @{Authorization="Bearer $env:GH_TOKEN"} -OutFile "$folder.zip"
+            if ((Get-FileHash "$folder.zip").Hash -ne $hash) { throw "Invalid archive $folder" }
+            Expand-Archive "$folder.zip" $folder
+          }
+          FetchPackage 17701551897 'dbd36099f0903c5cc3ac3624e37b718205d8dc27df9754530f20dcff1509efe8' setup
+          FetchPackage 17702090191 '040e254909f1c1dbd77cc21d607c403c5d1e3eb3fb952571d090973e5c1920b3' expected
+          if ('${{ matrix.scenario }}' -eq 'upgrade') {
+            FetchPackage 16996818208 'bd7f6eb6c734250197cab21245e933e1ee8ad90197d66de3ade1c1572ead9ea5' previous
+          }
+      - name: Verify native installation on isolated Windows
+        shell: pwsh
+        run: ./installer/acceptance.ps1 ${{ matrix.scenario }}
