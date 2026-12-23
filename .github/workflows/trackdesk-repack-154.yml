@@ -1,0 +1,57 @@
+name: TrackDesk 1.5.4 verified repack
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/trackdesk-window-fit]
+    paths: ['.github/workflows/trackdesk-repack-154.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  setup:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Fetch and verify the two tested Windows packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $pins = @{
+            x64 = @(17702090191,'040e254909f1c1dbd77cc21d607c403c5d1e3eb3fb952571d090973e5c1920b3')
+            x86 = @(17700212073,'b4b3cfe97ecac329276eae54e034095042b3b0ae71e2f7621718940bcf5e1622')
+          }
+          foreach ($arch in $pins.Keys) {
+            $id,$hash = $pins[$arch]
+            $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            Invoke-WebRequest -Headers @{Authorization="Bearer $env:GH_TOKEN"} -Uri $url -OutFile "$arch.zip"
+            if ((Get-FileHash "$arch.zip").Hash -ne $hash) { throw "Invalid $arch artifact" }
+            Expand-Archive "$arch.zip" "installer/payload/$arch"
+          }
+      - name: Compile the universal Inno Setup executable
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is missing' }
+          & $iscc /Qp installer/TrackDesk.iss
+          if ($LASTEXITCODE) { throw 'ISCC failed' }
+          $setup = Get-Item installer/out/TrackDesk-setup.exe
+          if ($setup.VersionInfo.ProductName.Trim() -ne 'TrackDesk' -or $setup.VersionInfo.ProductVersion.Trim() -ne '1.5.4.0') { throw 'Unexpected installer metadata' }
+          Write-Host "SHA256 $((Get-FileHash $setup.FullName).Hash)"
+      - name: Save the universal installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: TrackDesk-setup
+          path: installer/out/TrackDesk-setup.exe
+          if-no-files-found: error
+      - name: Verify the native x64 wizard, payload and cancellation
+        shell: pwsh
+        run: ./installer/smoke.ps1 x64
+      - name: Verify the x86 wizard under WOW64 using a test-only build
+        shell: pwsh
+        if: always() && hashFiles('installer/out/TrackDesk-setup.exe') != ''
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DTestX86 installer/TrackDesk.iss
+          if ($LASTEXITCODE) { throw 'x86 test compile failed' }
+          ./installer/smoke.ps1 x86

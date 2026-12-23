@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/trackdesk-window-fit]
+    paths-ignore:
+      - '.github/workflows/trackdesk-repack-154.yml'
+      - '.github/workflows/trackdesk-window-fit.yml'
 
 env:
   SCITER_RUST_VERSION: "1.75"
@@ -291,7 +294,7 @@ jobs:
           & $iscc /Qp installer/TrackDesk.iss
           if ($LASTEXITCODE) { throw 'ISCC failed' }
           $setup = Get-Item installer/out/TrackDesk-setup.exe
-          if ($setup.VersionInfo.ProductName -ne 'TrackDesk' -or $setup.VersionInfo.ProductVersion -ne '1.5.4.0') { throw 'Unexpected installer metadata' }
+          if ($setup.VersionInfo.ProductName.Trim() -ne 'TrackDesk' -or $setup.VersionInfo.ProductVersion.Trim() -ne '1.5.4.0') { throw 'Unexpected installer metadata' }
           Write-Host "SHA256 $((Get-FileHash $setup.FullName).Hash)"
       - name: Save the universal installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
