@@ -290,7 +290,9 @@ jobs:
           if (!(Test-Path $iscc)) { throw 'Inno Setup 6 is missing' }
           & $iscc /Qp installer/TrackDesk.iss
           if ($LASTEXITCODE) { throw 'ISCC failed' }
-          Get-FileHash installer/out/TrackDesk-setup.exe
+          $setup = Get-Item installer/out/TrackDesk-setup.exe
+          if ($setup.VersionInfo.ProductName -ne 'TrackDesk' -or $setup.VersionInfo.ProductVersion -ne '1.5.4.0') { throw 'Unexpected installer metadata' }
+          Write-Host "SHA256 $((Get-FileHash $setup.FullName).Hash)"
       - name: Save the universal installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
